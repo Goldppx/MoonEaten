@@ -74,7 +74,7 @@ export async function readContent(root) {
         const point = {lat: m.lat, lng: m.lng, coordinateSystem: m.coordinateSystem};
         if (Object.values(point).every(x => x != null) && !hasPoint(point)) throw Error('经纬度或坐标系无效');
         const images = await Promise.all(array(m.images, 'images').map(async (i) => ({
-          file: await media(required(i?.file, 'images.file')), caption: text(i.caption), kind: text(i.kind),
+          file: await media(required(i?.file, 'images.file')), caption: text(i.caption),
         })));
         rows.push({
           id: idFrom(region + '/' + store),
