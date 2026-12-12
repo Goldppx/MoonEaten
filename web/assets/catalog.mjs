@@ -1,5 +1,5 @@
 import { createPreferenceStore } from './preferences.mjs';
-import { BEIJING, hasPoint, nearbyPlaces, validatePlaces } from './nearby.mjs';
+import { BEIJING, defaultMapPlace, hasPoint, nearbyPlaces, validatePlaces } from './nearby.mjs';
 import { navigationLinks, toWgs84 } from './navigation.mjs';
 import { rankPlaces, overall, distance } from './ranking.mjs';
 import { closeButton, esc, icon, loading, score } from './ui.mjs';
@@ -71,7 +71,7 @@ async function readData(path) {
   return response.json();
 }
 const safeNavigation = (p) =>
-  hasPoint(p) && !p.isDemo ? navigationLinks(p, navigator.userAgent) : null;
+  hasPoint(p) ? navigationLinks(p, navigator.userAgent) : null;
 function externalLink(nav, primary = false) {
   if (!nav) return '';
   return `<a class="btn ${primary ? 'btn--primary' : 'btn--quiet'}" href="${esc(nav.system)}">
@@ -80,7 +80,8 @@ function externalLink(nav, primary = false) {
 function localLink(p, label = '地图') {
   return hasPoint(p) ? `<a class="btn btn--quiet" href="${mapLink(p)}">${icon('map')} ${label}</a>` : '';
 }
-const infoTag = (p) => (p.isDemo ? '示例 · ' + p.cuisine : p.cuisine);
+const infoTag = (p) => p.cuisine;
+const priceText = (price, label = '') => price == null ? label + '未记录' : label + ' ¥' + price;
 function visual(p, index) {
   return `<div class="atlas-visual">
    ${photo(p.image, p.name)}
@@ -94,8 +95,8 @@ function summary(p) {
   return `<div class="card-main">
    <p class="eyebrow">${esc(infoTag(p))}</p>
    <div class="score-row"><h2>${esc(p.name)}</h2>${score(overall(p), p.name + '综合评分')}</div>
-   <p class="meta">人均 ¥${p.price}${p.km == null ? '' : ' · ' + distanceText(p.km)}</p>
-   <div class="dish score-row"><span>${esc(dish.name)}</span>${score(dish.score, dish.name + '评分', true)}</div>
+   <p class="meta">${priceText(p.price, '人均')}${p.km == null ? '' : ' · ' + distanceText(p.km)}</p>
+   ${dish ? `<div class="dish score-row"><span>${esc(dish.name)}</span>${score(dish.score, dish.name + '评分', true)}</div>` : ''}
  </div>`;
 }
 function placeCard(p, i) {
@@ -133,17 +134,18 @@ async function renderMap(visible) {
   const seq = ++renderSeq,
     target = $('#food-map');
   const targetPlace = places.find((p) => p.id === selectedId && hasPoint(p));
-  const anchor = targetPlace || position || BEIJING;
+  const fallback = defaultMapPlace(places);
+  const anchor = targetPlace || position || fallback || BEIJING;
   const radius = radiusKm;
   const items = nearbyPlaces(visible, anchor, radius);
-  const label = targetPlace ? targetPlace.name : position ? '你设置的位置' : '北京 · 天安门';
+  const label = targetPlace ? targetPlace.name : position ? '你设置的位置' : fallback?.city || '北京 · 天安门';
   const key = [anchor.lat, anchor.lng, anchor.coordinateSystem, radius].join(',');
   $('#map-context').textContent =
     label +
     ' 为中心 · 直线 ' +
     radius +
     ' 公里 · ' +
-    (source === 'demo' ? '示例店铺' : source === 'failed' ? '店铺数据读取失败' : '店铺');
+    (source === 'failed' ? '店铺数据读取失败' : '店铺');
   $('#reset-map-location').hidden = !position && !targetPlace;
   $('#map-count').textContent = String(items.length).padStart(2, '0') + ' 家';
   updateFilterBar(items.length);
@@ -267,9 +269,7 @@ function render() {
   const status = $('#source-status');
   status.dataset.state = source;
   status.innerHTML =
-    source === 'demo'
-      ? '<b>北京示例</b> · 虚构店铺、位置与评分，不作到店参考。'
-      : source === 'failed'
+    source === 'failed'
         ? '<b>正式店铺加载失败</b> <button class="btn btn--quiet" data-retry>重试</button>'
         : source === 'invalid'
           ? '<b>没有可显示的店铺记录</b> · ' + invalidCount + ' 条未通过校验。'
@@ -282,7 +282,7 @@ function render() {
   $('#cards').innerHTML = list.length
     ? list.map(placeCard).join('')
     : '<div class="empty">' +
-      (source === 'failed' ? '暂时无法读取店铺。' : '当前筛选下没有匹配的店铺。') +
+      (source === 'failed' ? '暂时无法读取店铺。' : !places.length ? '还没有正式店铺记录。' : '当前筛选下没有匹配的店铺。') +
       '</div>';
   $('#cards').onclick = (e) => {
     const id = e.target.closest('[data-detail]')?.dataset.detail;
@@ -313,32 +313,49 @@ function dishDetails(d, i) {
    </summary>
    <div class="dish-notes">
      ${photo(d.image, d.name, 'dish-photo')}
-     <p class="meta">¥${d.price} · 辣 ${d.spicy}/4 · 甜 ${d.sweet}/4 · 浓郁 ${d.rich}/4</p>
+     <p class="meta">${[
+       d.price == null ? '价格未记录' : '¥' + d.price,
+       ...[['spicy', '辣'], ['sweet', '甜'], ['rich', '浓郁']].filter(([k]) => Number.isFinite(d[k]))
+         .map(([k, name]) => name + ' ' + d[k] + '/4'),
+     ].join(' · ')}</p>
      ${d.note ? `<p>${esc(d.note)}</p>` : ''}
      ${d.ingredients.length ? `<p class="meta">食材 · ${d.ingredients.map(esc).join(' · ')}</p>` : ''}
    </div>
  </details>`;
 }
+function detailGallery(p) {
+  const images = (p.images || []).filter(i => i.file !== p.image);
+  if (!images.length) return '';
+  return `<section class="detail-photos" aria-label="店铺照片">${images.map(i =>
+    `<figure>${photo(i.file, i.caption || p.name)}${i.caption ? `<figcaption>${esc(i.caption)}</figcaption>` : ''}</figure>`
+  ).join('')}</section>`;
+}
 function showDetail(p) {
   const labels = { taste: '味道', value: '性价比', environment: '环境', service: '服务' };
   const dialog = $('#detail');
+  const tags = [...(p.tags || []), ...(p.takeout === true ? ['提供外卖'] : [])];
+  const cover = p.images?.find(i => i.file === p.image);
   dialog.innerHTML = `
    <div class="dialog-head">
      <div><span class="eyebrow">MOONEATEN / FIELD NOTES</span><h2>${esc(p.name)}</h2></div>
      ${closeButton()}
    </div>
    <div class="dialog-body">
-    ${photo(p.image, p.name, 'detail-cover')}
+    ${photo(p.image, cover?.caption || p.name, 'detail-cover')}
+    ${cover?.caption ? `<p class="meta">${esc(cover.caption)}</p>` : ''}
     <div class="score-row">
-     <p class="meta">${esc(p.city)} · ${esc(infoTag(p))} · 人均 ¥${p.price}</p>
+     <p class="meta">${esc(p.city)} · ${esc(infoTag(p))} · ${priceText(p.price, '人均')}</p>
      ${score(overall(p), p.name + '综合评分')}
     </div>
     <div class="score-grid">${Object.entries(labels)
       .map(([k, label]) => `<div><span>${label}</span>${score(p.scores[k], label + '评分', true)}</div>`)
       .join('')}
     </div>
-    ${p.review ? `<p class="detail-review">${esc(p.review)}</p>` : ''}
-    <div class="dish-gallery">${p.dishes.map(dishDetails).join('')}</div>
+    ${p.address || p.visitedAt ? `<p class="meta">${[p.address && '记录位置：' + p.address, p.visitedAt && '到店记录：' + p.visitedAt].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
+    ${tags.length ? `<p class="meta">${tags.map(esc).join(' · ')}</p>` : ''}
+    ${p.reviewHtml ? `<section class="detail-review" aria-label="探店正文">${p.reviewHtml}</section>` : ''}
+    ${p.dishes.length ? `<div class="dish-gallery">${p.dishes.map(dishDetails).join('')}</div>` : ''}
+    ${detailGallery(p)}
    </div>
    ${hasPoint(p) ? `<div class="dialog-actions">${localLink(p, '在地图中查看')}${externalLink(safeNavigation(p), true)}</div>` : ''}`;
   dialog.showModal();
@@ -357,8 +374,8 @@ function drawRecommendation() {
   }
   const scored = ranked
       .map((p) => {
-        const match = profile ? (p.match ?? 0) / 100 : 0.65,
-          rating = overall(p) / 10,
+        const match = profile ? (p.match ?? 50) / 100 : 0.65,
+          rating = (overall(p) ?? 5) / 10,
           nearby = position ? 1 / (1 + (p.km ?? 99) / 4) : 0.7;
         return { ...p, quality: match * 0.5 + rating * 0.35 + nearby * 0.15 };
       })
@@ -384,7 +401,7 @@ function showRecommendation(p) {
    <div class="dialog-body recommendation-content">
     ${visual(p, 'PICK')}
     ${summary(p)}
-    ${profile ? `<p class="meta">口味匹配 ${p.match}%</p>` : ''}
+    ${profile ? `<p class="meta">${p.match == null ? '口味数据暂不足' : '口味匹配 ' + p.match + '%'}</p>` : ''}
    </div>
    <div class="dialog-actions">
     ${externalLink(nav, true)}
@@ -420,8 +437,7 @@ async function loadCatalog() {
       const { valid, skipped } = validatePlaces(await readData('/data/places.json'));
       places = valid;
       invalidCount = skipped;
-      source = valid.length ? 'live' : skipped ? 'invalid' : 'demo';
-      if (source === 'demo') places = validatePlaces(await readData('/data/demo.json')).valid;
+      source = valid.length ? 'live' : skipped ? 'invalid' : 'empty';
     } catch {
       places = [];
       source = 'failed';
@@ -512,7 +528,7 @@ for (const control of radiusControls)
   };
 $('#reset-map-location').onclick = () => {
   const ok = setPoint(null);
-  if (!ok) toast('已回到北京；无法更新浏览器保存的数据');
+  if (!ok) toast('已回到默认区域；无法更新浏览器保存的数据');
 };
 let clearArmed = false;
 $('#quiz').addEventListener('close', () => {
@@ -574,7 +590,7 @@ function matchesFilters(p) {
   return (
     (!filters.city || p.city === filters.city) &&
     (!filters.cuisine || p.cuisine === filters.cuisine) &&
-    (!filters.price || p.price <= filters.price)
+    (!filters.price || (p.price != null && p.price <= filters.price))
   );
 }
 function reconcileFilters() {

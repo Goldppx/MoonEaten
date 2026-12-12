@@ -23,6 +23,7 @@ export function closeButton() {
 
 // Meter is the only source of truth for the fill. The printed fraction is decorative.
 export function score(value, label, compact = false) {
+  if (!Number.isFinite(value)) return '<span class="meta">未评分</span>';
   const display = Math.min(10, Math.max(0, value)).toFixed(1);
   return `<span class="score${compact ? ' score--compact' : ''}">
     <span aria-hidden="true">${display}<small> / 10</small></span>

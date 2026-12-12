@@ -14,18 +14,24 @@ export function wgsToGcj(lat,lng){
 }
 export function normalized(p){return p.coordinateSystem==='gcj02'?{lat:p.lat,lng:p.lng}:wgsToGcj(p.lat,p.lng)}
 export function distance(a,b){const r=Math.PI/180,x=normalized(a),y=normalized(b);const h=Math.sin((y.lat-x.lat)*r/2)**2+Math.cos(x.lat*r)*Math.cos(y.lat*r)*Math.sin((y.lng-x.lng)*r/2)**2;return 6371*2*Math.atan2(Math.sqrt(h),Math.sqrt(Math.max(0,1-h)))}
-export const overall=p=>Object.values(p.scores).reduce((a,b)=>a+b,0)/4;
+export function overall(p) {
+  if (Number.isFinite(p.scores?.overall)) return p.scores.overall;
+  const values = ['taste','value','environment','service'].map(k => p.scores?.[k]).filter(Number.isFinite);
+  return values.length ? values.reduce((a,b)=>a+b,0)/values.length : null;
+}
+const tasteKeys = ['spicy','sweet','rich'];
 export function rankPlaces(places,profile,location,radius=0,sort='match'){
   return places.flatMap(p=>{
     const km=location?distance(location,p):null;
     if(radius>0&&(km===null||km>radius))return[];
-    if(profile&&p.price>profile.budget)return[];
+    if(profile&&p.price != null&&p.price>profile.budget)return[];
     const dishes=p.dishes.filter(d=>!profile?.avoid?.some(a=>d.ingredients.some(i=>i.toLowerCase().includes(a.toLowerCase())) || d.name.toLowerCase().includes(a.toLowerCase()))).map(d=>{
-      const compatibility=profile?Math.round(100*(1-(Math.abs(d.spicy-profile.spicy)+Math.abs(d.sweet-profile.sweet)+Math.abs(d.rich-profile.rich))/12)):null;
-      return{...d,compatibility,rank:profile?compatibility*.8+d.score*2:d.score*10};
+      const known = tasteKeys.filter(k => Number.isFinite(d[k]));
+      const compatibility=profile&&known.length?Math.round(100*(1-known.reduce((sum,k)=>sum+Math.abs(d[k]-profile[k]),0)/(4*known.length))):null;
+      return{...d,compatibility,rank:profile?(compatibility??50)*.8+(d.score??5)*2:(d.score??-1)*10};
     }).sort((a,b)=>b.rank-a.rank);
-    if(!dishes.length)return[];
-    const match=dishes[0].compatibility;
-    return[{...p,dishes,km,match,rank:profile?match*.65+overall(p)*2.5+(km===null?0:10/(1+km/3)):overall(p)*10}];
-  }).sort((a,b)=>sort==='distance'?(a.km??Infinity)-(b.km??Infinity)||overall(b)-overall(a):sort==='score'?overall(b)-overall(a):b.rank-a.rank);
+    if(profile&&p.dishes.length&&!dishes.length)return[];
+    const match=dishes[0]?.compatibility ?? null;
+    return[{...p,dishes,km,match,rank:profile?(match??50)*.65+(overall(p)??5)*2.5+(km===null?0:10/(1+km/3)):(overall(p)??-1)*10}];
+  }).sort((a,b)=>sort==='distance'?(a.km??Infinity)-(b.km??Infinity)||(overall(b)??-1)-(overall(a)??-1):sort==='score'?(overall(b)??-1)-(overall(a)??-1):b.rank-a.rank);
 }
