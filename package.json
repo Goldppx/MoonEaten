@@ -1,0 +1,1 @@
+{"name":"mooneaten","private":true,"scripts":{"build":"node scripts/build.mjs","dev":"node scripts/serve.mjs","test":"node --test"},"dependencies":{"marked":"18.4.1","sanitize-html":"2.18.2","yaml":"2.9.1"}}

@@ -618,9 +618,6 @@
   gap: var(--space-1);
   font-size: var(--label);
 }
-.detail-review {
-  white-space: pre-wrap;
-}
 .dish-gallery,
 .dish-notes {
   display: grid;
@@ -635,4 +632,28 @@
   max-height: 320px;
   object-fit: cover;
   border-radius: var(--radius-field);
+}
+
+.detail-review { overflow-wrap: anywhere; }
+.detail-review h2, .detail-review h3, .detail-review p { margin-block: 0 var(--space-3); }
+.detail-review a { text-decoration: underline; }
+.detail-review table { display: block; overflow-x: auto; }
+.detail-review pre { overflow: auto; }
+.detail-photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(134px, 100%), 1fr));
+  gap: var(--space-3);
+}
+.detail-photos figure { margin: 0; min-width: 0; }
+.detail-photos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-field);
+}
+.detail-photos figcaption {
+  margin-top: var(--space-1);
+  color: var(--muted);
+  font-size: var(--label);
 }

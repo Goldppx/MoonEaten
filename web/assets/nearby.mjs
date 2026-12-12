@@ -11,15 +11,21 @@ export function nearbyPlaces(places, center, radius) {
 }
 
 const scores=['taste','value','environment','service'];
-const bounded=(n,max)=>Number.isFinite(n)&&n>=0&&n<=max;
+const bounded=(n,max)=>n==null || (Number.isFinite(n)&&n>=0&&n<=max);
+
+// Keep the Beijing starting point when it has coverage, otherwise show the closest recorded area.
+export function defaultMapPlace(places) {
+  const closest = places.filter(hasPoint).map(p => ({p, km: distance(BEIJING, p)}))
+    .sort((a, b) => a.km - b.km)[0];
+  return closest && closest.km > 20 ? closest.p : null;
+}
 export function validatePlaces(records) {
   if (!Array.isArray(records)) throw Error('店铺数据不是数组');
   const ids=new Set(), valid=[]; let skipped=0;
   for (const p of records) {
-    if (p?.isExample===true) continue;
     if (!p || !['id','name','city','cuisine'].every(k=>typeof p[k]==='string'&&p[k].trim()) ||
-        ids.has(p.id) || !bounded(p.price,Infinity) || !scores.every(k=>bounded(p.scores?.[k],10)) ||
-        !Array.isArray(p.dishes) || !p.dishes.length ||
+        ids.has(p.id) || !bounded(p.price,Infinity) || !bounded(p.scores?.overall,10) || !scores.every(k=>bounded(p.scores?.[k],10)) ||
+        !Array.isArray(p.dishes) ||
         !p.dishes.every(d=>typeof d?.name==='string'&&d.name.trim()&&bounded(d.price,Infinity)&&
           bounded(d.score,10)&&['spicy','sweet','rich'].every(k=>bounded(d[k],4))&&
           Array.isArray(d.ingredients)&&d.ingredients.every(i=>typeof i==='string'))) { skipped++; continue; }
