@@ -205,6 +205,7 @@ async function renderMap(visible) {
           zoomOutTitle: '缩小地图',
         })
         .addTo(foodMap);
+      foodMap.attributionControl.setPosition('bottomleft');
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         attribution:
