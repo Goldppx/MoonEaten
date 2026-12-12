@@ -48,6 +48,11 @@ a {
   color: var(--accent);
   text-underline-offset: 0.25em;
 }
+/* Replace the mobile UA flash only on interactive controls. Keep focus and
+   long-press/text selection independent of the pressed state. */
+:where(a[href], button, summary, label, input, select, textarea, [role='button']) {
+  -webkit-tap-highlight-color: transparent;
+}
 :focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
