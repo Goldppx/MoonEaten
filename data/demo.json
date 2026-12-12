@@ -1,0 +1,217 @@
+[
+  {
+    "id": "demo-qianmen",
+    "name": "前门 · 胡同面铺",
+    "city": "北京",
+    "cuisine": "面食",
+    "lat": 39.8935,
+    "lng": 116.3997,
+    "coordinateSystem": "wgs84",
+    "price": 32,
+    "scores": {
+      "taste": 9,
+      "value": 8.5,
+      "environment": 8.6,
+      "service": 8.4
+    },
+    "review": "北京界面示例。店铺、价格和评分均为虚构，请勿据此到店。",
+    "isDemo": true,
+    "dishes": [
+      {
+        "name": "葱油拌面",
+        "price": 24,
+        "score": 9.1,
+        "spicy": 0,
+        "sweet": 1,
+        "rich": 2,
+        "ingredients": [
+          "小麦",
+          "葱"
+        ],
+        "note": "虚构菜品，仅用于预览卡片。"
+      },
+      {
+        "name": "麻酱凉面",
+        "price": 26,
+        "score": 8.6,
+        "spicy": 1,
+        "sweet": 0,
+        "rich": 3,
+        "ingredients": [
+          "小麦",
+          "芝麻"
+        ],
+        "note": "虚构菜品，仅用于预览卡片。"
+      }
+    ]
+  },
+  {
+    "id": "demo-dongdan",
+    "name": "东单 · 夜食小馆",
+    "city": "北京",
+    "cuisine": "家常菜",
+    "lat": 39.9116,
+    "lng": 116.4158,
+    "coordinateSystem": "wgs84",
+    "price": 68,
+    "scores": {
+      "taste": 9,
+      "value": 8.5,
+      "environment": 8.6,
+      "service": 8.4
+    },
+    "review": "北京界面示例。店铺、价格和评分均为虚构，请勿据此到店。",
+    "isDemo": true,
+    "dishes": [
+      {
+        "name": "宫保鸡丁",
+        "price": 38,
+        "score": 9,
+        "spicy": 2,
+        "sweet": 2,
+        "rich": 3,
+        "ingredients": [
+          "鸡肉",
+          "花生"
+        ],
+        "note": "虚构菜品，仅用于预览卡片。"
+      },
+      {
+        "name": "素烧茄子",
+        "price": 24,
+        "score": 8.5,
+        "spicy": 0,
+        "sweet": 1,
+        "rich": 2,
+        "ingredients": [
+          "茄子"
+        ],
+        "note": "虚构菜品，仅用于预览卡片。"
+      }
+    ]
+  },
+  {
+    "id": "demo-shichahai",
+    "name": "什刹海 · 月下糖水",
+    "city": "北京",
+    "cuisine": "甜品",
+    "lat": 39.9401,
+    "lng": 116.3879,
+    "coordinateSystem": "wgs84",
+    "price": 36,
+    "scores": {
+      "taste": 9,
+      "value": 8.5,
+      "environment": 8.6,
+      "service": 8.4
+    },
+    "review": "北京界面示例。店铺、价格和评分均为虚构，请勿据此到店。",
+    "isDemo": true,
+    "dishes": [
+      {
+        "name": "桂花双皮奶",
+        "price": 30,
+        "score": 8.9,
+        "spicy": 0,
+        "sweet": 3,
+        "rich": 2,
+        "ingredients": [
+          "牛奶",
+          "桂花"
+        ],
+        "note": "虚构菜品，仅用于预览卡片。"
+      },
+      {
+        "name": "黑芝麻汤圆",
+        "price": 23,
+        "score": 8.6,
+        "spicy": 0,
+        "sweet": 3,
+        "rich": 2,
+        "ingredients": [
+          "芝麻",
+          "糯米"
+        ],
+        "note": "虚构菜品，仅用于预览卡片。"
+      }
+    ]
+  },
+  {
+    "id": "demo-sanlitun",
+    "name": "三里屯 · 暮色烤房",
+    "city": "北京",
+    "cuisine": "烤物",
+    "lat": 39.9368,
+    "lng": 116.4562,
+    "coordinateSystem": "wgs84",
+    "price": 105,
+    "scores": {
+      "taste": 9,
+      "value": 8.5,
+      "environment": 8.6,
+      "service": 8.4
+    },
+    "review": "北京界面示例。店铺、价格和评分均为虚构，请勿据此到店。",
+    "isDemo": true,
+    "dishes": [
+      {
+        "name": "孜然烤羊串",
+        "price": 38,
+        "score": 9.2,
+        "spicy": 2,
+        "sweet": 0,
+        "rich": 3,
+        "ingredients": [
+          "羊肉",
+          "孜然"
+        ],
+        "note": "虚构菜品，仅用于预览卡片。"
+      },
+      {
+        "name": "炭烤玉米",
+        "price": 20,
+        "score": 8.2,
+        "spicy": 0,
+        "sweet": 2,
+        "rich": 1,
+        "ingredients": [
+          "玉米"
+        ],
+        "note": "虚构菜品，仅用于预览卡片。"
+      }
+    ]
+  },
+  {
+    "id": "demo-haidian",
+    "name": "海淀 · 城西暖锅",
+    "city": "北京",
+    "cuisine": "火锅",
+    "lat": 39.9815,
+    "lng": 116.2974,
+    "coordinateSystem": "wgs84",
+    "price": 118,
+    "scores": {
+      "taste": 9,
+      "value": 8.5,
+      "environment": 8.6,
+      "service": 8.4
+    },
+    "review": "北京界面示例。店铺、价格和评分均为虚构，请勿据此到店。",
+    "isDemo": true,
+    "dishes": [
+      {
+        "name": "菌菇暖锅",
+        "price": 68,
+        "score": 8.8,
+        "spicy": 0,
+        "sweet": 0,
+        "rich": 3,
+        "ingredients": [
+          "香菇",
+          "金针菇"
+        ],
+        "note": "虚构菜品，仅用于预览卡片。"
+      }
+    ]
+  }
+]
