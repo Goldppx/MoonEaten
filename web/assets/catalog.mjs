@@ -1,20 +1,28 @@
+import { createPreferenceStore } from './preferences.mjs';
 import { BEIJING, hasPoint, nearbyPlaces, validatePlaces } from './nearby.mjs';
 import { navigationLinks, toWgs84 } from './navigation.mjs';
 import { rankPlaces, overall, distance } from './ranking.mjs';
-let drawToken=0;const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),tasteKey='mooneaten-taste-v4';
-let places=[],profile=null,position=null,loaded=false,loadPromise=null,timer,foodMap,markerLayer,leafletPromise,renderSeq=0,lastCamera=null,mapContext=null,source="waiting",invalidCount=0;
-try{const v=JSON.parse(localStorage.getItem(tasteKey));if(v&&[0,1,2,3,4].includes(v.spicy)&&[0,1,2,3,4].includes(v.sweet)&&[0,1,2,3,4].includes(v.rich)&&[30,60,120,100000].includes(v.budget)&&Array.isArray(v.avoid))profile=v}catch{}
+let drawToken=0;const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const prefs=createPreferenceStore();
+let {taste:profile,filters,radius:radiusKm,point:rememberedPoint}=prefs.get();
+let places=[],position=prefs.sessionPoint()??rememberedPoint,loaded=false,loadPromise=null,timer,foodMap,markerLayer,leafletPromise,renderSeq=0,lastCamera=null,mapContext=null,source="waiting",invalidCount=0;
 const toast=m=>{$('#toast').textContent=m;$('#toast').classList.add('visible');clearTimeout(timer);timer=setTimeout(()=>$('#toast').classList.remove('visible'),3000)},distanceText=km=>km===null?'':km<1?Math.round(km*1000)+' 米':km.toFixed(1)+' 公里',cards=(recommend=false)=>rankPlaces(places.map(p=>hasPoint(p)?p:{...p,lat:null,lng:null}),recommend?profile:null,null,0,'match')
   .filter(matchesFilters).map(p=>({...p,km:position&&hasPoint(p)?distance(position,p):null}));
 const mapPage = document.documentElement.dataset.page==='map';
 let selectedId = new URLSearchParams(location.search).get('place');
-const radiusSelect = $('#map-radius');
-const locationKey='mooneaten-session-point';
-try { const saved=JSON.parse(sessionStorage.getItem(locationKey)); if(hasPoint(saved))position=saved; } catch {}
-function setPoint(next) {
-  position=next; if(next&&selectedId){selectedId=null;history.replaceState(null,'',location.pathname);} mapContext=null; lastCamera=null;
-  try { if(next)sessionStorage.setItem(locationKey,JSON.stringify(next));else sessionStorage.removeItem(locationKey); }catch{}
-  render();
+const radiusControls=[...document.querySelectorAll('input[name="map-radius"]')];
+function syncRadius(){for(const item of radiusControls)item.checked=Number(item.value)===radiusKm;}
+syncRadius();
+const savedMoment=(ok,message)=>toast(ok?message:'已在当前页面应用；浏览器目前无法长期保存');
+function clearMapQuery(){
+ if(selectedId){selectedId=null;history.replaceState(null,'',location.pathname);}
+}
+function setPoint(next,remember=false){
+ position=next;clearMapQuery();mapContext=null;lastCamera=null;
+ prefs.setSessionPoint(remember?null:next);
+ rememberedPoint=remember?next:null;
+ const ok=prefs.update({point:rememberedPoint});
+ render();return ok;
 }
 async function readData(path) {
   const response=await fetch(path,{signal:AbortSignal.timeout(8000)});
@@ -40,13 +48,13 @@ async function renderMap(visible){
  const seq=++renderSeq,target=$('#food-map');
  const targetPlace=places.find(p=>p.id===selectedId&&hasPoint(p));
  const anchor=targetPlace || position || BEIJING;
- const radius=Number(radiusSelect.value);
+ const radius=radiusKm;
  const items=nearbyPlaces(visible,anchor,radius);
  const label=targetPlace?targetPlace.name:position?'你设置的位置':'北京 · 天安门';
  const key=[anchor.lat,anchor.lng,anchor.coordinateSystem,radius].join(',');
  $('#map-context').textContent=label+' 为中心 · 直线 '+radius+' 公里 · '+(source==='demo'?'示例店铺':source==='failed'?'店铺数据读取失败':'店铺');
  $('#reset-map-location').hidden=!position&&!targetPlace;
- $('#map-count').textContent=String(items.length).padStart(2,'0')+' 家';
+ $('#map-count').textContent=String(items.length).padStart(2,'0')+' 家'; updateFilterBar(items.length);
  $('#nearby-list').innerHTML=items.length?items.map((p,i)=>'<button class="nearby-row" data-map-focus="'+esc(p.id)+'"><span>'+String(i+1).padStart(2,'0')+'</span><strong>'+esc(p.name)+'</strong><small>'+esc(infoTag(p))+'</small><b>'+distanceText(p.mapKm)+'</b></button>').join(''):
   '<p class="nearby-empty">'+(source==='failed'?'暂时无法读取店铺。<button class="text-button" data-retry>重试读取</button>':'这个范围没有匹配店铺。可以扩大距离或调整筛选。')+'</p>';
  $('#nearby-list').onclick=event=>{
@@ -97,7 +105,7 @@ async function renderMap(visible){
 }
 function render(){
  if(!loaded)return;
- const list=cards(); $('#filter-count').textContent=list.length+' 家';
+ const list=cards(); if(!mapPage)updateFilterBar(list.length);
  const status=$('#source-status'); status.dataset.state=source;
  status.innerHTML=source==='demo'?'<b>北京示例</b> · 虚构店铺、位置与评分，不作到店参考。':source==='failed'?'<b>正式店铺加载失败</b> <button class="text-button" data-retry>重试</button>':source==='invalid'?'<b>没有可显示的店铺记录</b> · '+invalidCount+' 条未通过校验。':invalidCount?'已跳过 '+invalidCount+' 条不完整记录。':'';
  status.onclick=e=>{if(e.target.closest('[data-retry]'))loadCatalog()};
@@ -115,7 +123,7 @@ function showDetail(p){
 }
 function drawRecommendation(){if(!loaded){loadCatalog().then(()=>{if(loaded)drawRecommendation()});return}const ranked=cards(true);if(!ranked.length){toast('暂无店铺');return}const scored=ranked.map(p=>{const match=profile?(p.match??0)/100:.65,rating=overall(p)/10,nearby=position?1/(1+(p.km??99)/4):.7;return {...p,quality:match*.5+rating*.35+nearby*.15}}).sort((a,b)=>b.quality-a.quality),best=scored[0].quality,pool=scored.filter(p=>p.quality>=best-.14),total=pool.reduce((n,p)=>n+p.quality**5,0);let pick=Math.random()*total;showRecommendation(pool.find(p=>(pick-=p.quality**5)<=0)||pool[0])}
 function showRecommendation(p){const dish=p.dishes[0],nav=safeNavigation(p);$('#recommendation').innerHTML='<button class="close recommendation-close" aria-label="关闭">×</button><div class="visual '+(p.image?'':'placeholder')+'">'+(p.image?'<img src="'+esc(p.image)+'" alt="'+esc(p.name)+'">':'<img src="/assets/original-5248a9f7a2ea.svg" alt="">')+'</div><div class="card-main"><span class="tag">RANDOM PICK'+(p.isDemo?' / 示例':'')+'</span><div class="score-row"><h2 class="place-name">'+esc(p.name)+'</h2><span class="rating">'+overall(p).toFixed(1)+'</span></div><p class="meta">'+esc(p.cuisine)+' · ¥'+p.price+(p.km===null?'':' · '+distanceText(p.km))+'</p><div class="dish"><span>'+esc(dish.name)+'</span><small>'+dish.score.toFixed(1)+' / 10</small></div><p class="reason">'+[profile?'口味匹配 '+p.match+'%':'综合评分 '+overall(p).toFixed(1),position?distanceText(p.km):'设置位置后按距离推荐'].join(' · ')+'</p><div class="detail-map">'+externalLink(p,nav,true)+'<button id="open-detail" class="text-button">详情</button></div></div>';$('#open-detail').onclick=()=>{$('#recommendation').close();showDetail(p)};$('#recommendation').showModal()}
-function openTaste(){const f=$('#quiz-form');f.reset();if(profile){for(const k of ['spicy','sweet','rich','budget'])$('#quiz input[name="'+k+'"][value="'+profile[k]+'"]').checked=true;$('#quiz input[name=avoid]').value=profile.avoid.join('、')}$('#quiz').showModal()}
+function openTaste(){const f=$('#quiz-form');f.reset();if(profile){for(const k of ['spicy','sweet','rich','budget']){const choice=$('#quiz input[name="'+k+'"][value="'+profile[k]+'"]');if(choice)choice.checked=true;}$('#quiz input[name=avoid]').value=profile.avoid.join('、')}$('#pref-storage-note').textContent='口味、筛选和地图范围只保存在此浏览器。'; $('#prefs-clear').textContent='清除本机偏好'; clearArmed=false; $('#quiz').showModal()}
 async function loadCatalog(){
  if(loadPromise)return loadPromise;
  if(loaded&&source!=='failed')return;
@@ -125,15 +133,119 @@ async function loadCatalog(){
    places=valid; invalidCount=skipped; source=valid.length?'live':skipped?'invalid':'demo';
    if(source==='demo')places=validatePlaces(await readData('/data/demo.json')).valid;
   }catch{places=[];source='failed';invalidCount=0;}
-  loaded=true;populateFilters();render();
+  loaded=true;reconcileFilters();render();
  })();
  try{await loadPromise;}finally{loadPromise=null;}
 }
 function revealCatalog(){loadCatalog();window.removeEventListener('scroll',revealCatalog);window.removeEventListener('wheel',revealCatalog);window.removeEventListener('touchmove',revealCatalog)}
-$('#random').onclick=randomRecommendation;$('#taste').onclick=openTaste;$('#locate').onclick=()=>$('#coordinates').showModal();$('#quiz-form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);profile={spicy:+f.get('spicy'),sweet:+f.get('sweet'),rich:+f.get('rich'),budget:+f.get('budget'),avoid:String(f.get('avoid')).split(/[、,，;；\s]+/).filter(Boolean)};try{localStorage.setItem(tasteKey,JSON.stringify(profile))}catch{};$('#quiz').close();render();toast('口味已保存')};$('#coordinate-form').onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);setPoint({lat:+f.get('lat'),lng:+f.get('lng'),coordinateSystem:f.get('system')});$('#coordinates').close();toast('位置已更新')};$('#browser-locate').onclick=()=>{if(!navigator.geolocation){toast('请手动填写坐标');return}navigator.geolocation.getCurrentPosition(p=>{setPoint({lat:p.coords.latitude,lng:p.coords.longitude,coordinateSystem:'wgs84'});$('#coordinates').close();toast('位置已更新')},()=>toast('定位失败，请检查定位权限'),{enableHighAccuracy:true,timeout:12000,maximumAge:60000})};radiusSelect.onchange=()=>render();$('#reset-map-location').onclick=()=>{selectedId=null;history.replaceState(null,'',location.pathname);setPoint(null);};document.querySelectorAll('dialog .close').forEach(b=>b.onclick=()=>b.closest('dialog').close());document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));window.addEventListener('scroll',revealCatalog,{passive:true,once:true});window.addEventListener('wheel',revealCatalog,{passive:true,once:true});window.addEventListener('touchmove',revealCatalog,{passive:true,once:true});if(document.documentElement.dataset.page==='map'||location.hash==='#explore')loadCatalog();addEventListener('hashchange',()=>{if(location.hash==='#explore')loadCatalog()});
-
-function matchesFilters(p){const city=$('#filter-city').value,cuisine=$('#filter-cuisine').value,price=+$('#filter-price').value;return (!city||p.city===city)&&(!cuisine||p.cuisine===cuisine)&&(!price||p.price<=price)}
-function populateFilters(){for(const [id,key] of [['filter-city','city'],['filter-cuisine','cuisine']]){const el=$('#'+id),previous=el.value;el.options.length=1;[...new Set(places.map(p=>p[key]))].sort().forEach(value=>{const option=document.createElement('option');option.value=value;option.textContent=value;el.append(option)});if([...el.options].some(o=>o.value===previous))el.value=previous;}}
+$('#random').onclick=randomRecommendation;
+$('#taste').onclick=openTaste;
+$('#locate').onclick=()=>{
+ const form=$('#coordinate-form');form.reset();
+ if(position){form.elements.lat.value=position.lat;form.elements.lng.value=position.lng;form.elements.system.value=position.coordinateSystem;}
+ $('#remember-point').checked=!!rememberedPoint;
+ $('#coordinates').showModal();
+};
+$('#quiz-form').onsubmit=e=>{
+ e.preventDefault();const f=new FormData(e.target);
+ const next={spicy:+f.get('spicy'),sweet:+f.get('sweet'),rich:+f.get('rich'),budget:+f.get('budget'),avoid:String(f.get('avoid')).split(/[、,，;；\s]+/).filter(Boolean)};
+ const ok=prefs.update({taste:next});profile=prefs.get().taste;
+ $('#quiz').close();render();savedMoment(ok,'口味已保存在此浏览器');
+};
+function applyPoint(next){
+ const remember=$('#remember-point').checked,ok=setPoint(next,remember);
+ $('#coordinates').close(); if(remember)savedMoment(ok,'已在此浏览器记住位置');else toast('位置已更新，仅在本次会话使用');
+}
+$('#coordinate-form').onsubmit=e=>{
+ e.preventDefault();const f=new FormData(e.target);
+ applyPoint({lat:+f.get('lat'),lng:+f.get('lng'),coordinateSystem:f.get('system')});
+};
+$('#browser-locate').onclick=()=>{
+ if(!navigator.geolocation){toast('请手动填写坐标');return;}
+ navigator.geolocation.getCurrentPosition(p=>{if($('#coordinates').open)applyPoint({lat:p.coords.latitude,lng:p.coords.longitude,coordinateSystem:'wgs84'});},
+  ()=>toast('定位失败，请检查定位权限'),{enableHighAccuracy:true,timeout:12000,maximumAge:60000});
+};
+for(const control of radiusControls)control.onchange=()=>{
+ radiusKm=Number(control.value);const ok=prefs.update({radius:radiusKm});render();
+ if(!ok)toast('范围已应用；浏览器目前无法长期保存');
+};
+$('#reset-map-location').onclick=()=>{const ok=setPoint(null);if(!ok)toast('已回到北京；无法更新浏览器保存的数据');};
+let clearArmed=false;
+$('#quiz').addEventListener('close',()=>{clearArmed=false;});
+$('#prefs-clear').onclick=()=>{
+ if(!clearArmed){clearArmed=true;$('#prefs-clear').textContent='再次点击确认清除';return;}
+ const ok=prefs.reset();({taste:profile,filters,radius:radiusKm,point:rememberedPoint}=prefs.get());
+ position=null;clearMapQuery();lastCamera=null;syncRadius();$('#quiz').close();render();savedMoment(ok,'本机偏好与记住的位置已清除');
+};
+$('#prefs-export').onclick=()=>{
+ const file=new Blob([JSON.stringify(prefs.backup(),null,2)+'\n'],{type:'application/json'});
+ const url=URL.createObjectURL(file),link=document.createElement('a');link.href=url;link.download='mooneaten-preferences.json';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+$('#prefs-import').onclick=()=>$('#prefs-file').click();
+$('#prefs-file').onchange=async e=>{
+ const file=e.target.files?.[0];e.target.value='';if(!file)return;
+ try{
+  if(file.size>20000)throw Error('too large');
+  const ok=prefs.restore(JSON.parse(await file.text()));
+  ({taste:profile,filters,radius:radiusKm}=prefs.get());reconcileFilters();syncRadius();
+  $('#quiz').close();render();savedMoment(ok,'本机偏好已导入');
+ }catch{ $('#pref-storage-note').textContent='无法导入：请选 MoonEaten 导出的 JSON 备份。';}
+};
+document.querySelectorAll('dialog .close').forEach(b=>b.onclick=()=>b.closest('dialog').close());
+document.querySelectorAll('dialog').forEach(d=>d.addEventListener('click',e=>{if(e.target===d)d.close()}));
+window.addEventListener('scroll',revealCatalog,{passive:true,once:true});
+window.addEventListener('wheel',revealCatalog,{passive:true,once:true});
+window.addEventListener('touchmove',revealCatalog,{passive:true,once:true});
+if(mapPage||location.hash==='#explore')loadCatalog();
+addEventListener('hashchange',()=>{if(location.hash==='#explore')loadCatalog()});
+function matchesFilters(p){return (!filters.city||p.city===filters.city)&&(!filters.cuisine||p.cuisine===filters.cuisine)&&(!filters.price||p.price<=filters.price);}
+function reconcileFilters(){
+ if(!places.length)return;
+ const next={...filters};
+ for(const key of ['city','cuisine'])if(next[key]&&!places.some(p=>p[key]===next[key]))next[key]='';
+ if(next.city!==filters.city||next.cuisine!==filters.cuisine){filters=next;prefs.update({filters});}
+}
+const filterSheet=$('#filter-sheet'), filterForm=$('#filters');
+function filterOptions(){
+ const values=key=>[...new Set(places.map(p=>p[key]))].sort((a,b)=>a.localeCompare(b,'zh'));
+ return {city:[['','全部'],...values('city').map(v=>[v,v])],cuisine:[['','全部'],...values('cuisine').map(v=>[v,v])],price:[[0,'不限'],[30,'¥30 内'],[60,'¥60 内'],[120,'¥120 内']]};
+}
+function buildFilterChoices(values){
+ for(const [key,choices] of Object.entries(filterOptions())){
+  const group=$('#filter-'+key);group.replaceChildren();
+  for(const [value,title] of choices){
+   const label=document.createElement('label'),control=document.createElement('input'),span=document.createElement('span');
+   control.type='radio';control.name=key;control.value=value;control.checked=value===values[key];
+   span.textContent=title;label.append(control,span);group.append(label);
+  }
+ }
+}
+function updateFilterBar(count){
+ $('#filter-count').textContent=Number.isInteger(count)?count+' 家':'';
+ const entries=Object.entries(filters).filter(([,value])=>value),badge=$('#filter-badge');
+ badge.hidden=!entries.length;badge.textContent=String(entries.length);
+ const tags=$('#filter-tags');tags.replaceChildren();tags.hidden=!entries.length;
+ for(const [key,value] of entries){
+  const button=document.createElement('button'),label=key==='price'?'¥'+value+' 内':value;
+  button.type='button';button.textContent=label+' ×';button.setAttribute('aria-label','移除筛选：'+label);
+  button.onclick=()=>saveFilters({...filters,[key]:key==='price'?0:''});tags.append(button);
+ }
+}
+function saveFilters(next){
+ const ok=prefs.update({filters:next});filters=prefs.get().filters;
+ render();if(!ok)toast('筛选已应用；浏览器目前无法长期保存');
+}
+$('#filter-toggle').onclick=async()=>{
+ if(filterSheet.open)return;
+ buildFilterChoices(filters);filterSheet.showModal();
+ if(!loaded){const snapshot=new FormData(filterForm);await loadCatalog();if(filterSheet.open){const live=new FormData(filterForm);const draft={city:live.get('city')??snapshot.get('city')??'',cuisine:live.get('cuisine')??snapshot.get('cuisine')??'',price:Number(live.get('price'))};buildFilterChoices(draft);}}
+};
+$('#filter-reset').onclick=()=>buildFilterChoices({city:'',cuisine:'',price:0});
+filterForm.onsubmit=e=>{
+ e.preventDefault();const f=new FormData(filterForm);
+ saveFilters({city:f.get('city')??'',cuisine:f.get('cuisine')??'',price:Number(f.get('price'))});
+ filterSheet.close();
+};
 async function randomRecommendation(){
  if(!loaded)await loadCatalog();if(!loaded)return;
  if(!cards(true).length){toast('当前筛选下暂无店铺');return}
@@ -142,7 +254,4 @@ async function randomRecommendation(){
  dialog.innerHTML='<button class="close recommendation-close" aria-label="关闭">×</button><div class="draw-stage"><div class="draw-moon" aria-hidden="true"></div><p role="status">正在挑选</p></div>';dialog.showModal();
  setTimeout(()=>{if(token===drawToken&&dialog.open&&!dialog.classList.contains('closing'))drawRecommendation()},850)
 }
-$('#filters').addEventListener('submit',e=>e.preventDefault());
-$('#filters').addEventListener('change',()=>render());
-$('#filters').addEventListener('reset',()=>setTimeout(()=>render(),0));
 document.addEventListener('error',e=>{if(e.target instanceof HTMLImageElement){e.target.style.display='none';e.target.parentElement.classList.add('photo-unavailable')}},true);

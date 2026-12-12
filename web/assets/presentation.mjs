@@ -1,6 +1,3 @@
-
-const filterButton=document.querySelector('#filter-toggle'),filterPanel=document.querySelector('#filter-panel');
-filterButton.addEventListener('click',()=>{const open=filterButton.getAttribute('aria-expanded')!=='true';filterButton.setAttribute('aria-expanded',String(open));filterPanel.hidden=!open});
 // Inline SVG symbols avoid a remote icon-font request and font-loading flashes.
 const glyphs={'↗':'north_east','×':'close','✦':'shuffle','◌':'restaurant','⌖':'my_location','+':'add','−':'remove'};
 function materialize(root){

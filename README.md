@@ -7,3 +7,5 @@
 - `data/places.json`：正式数据；`data/demo.json`：明确标注的北京示例，不提供外部导航
 - `node scripts/build.mjs`：输出 `dist/`，按 `vercel.json` 预览；`node --test` 运行数据与地图逻辑测试
 - `node scripts/serve.mjs`：本地预览 `http://127.0.0.1:4173/`。
+
+口味、店铺筛选和地图范围按浏览器保存；同一网站的旧口味可自动迁移。位置默认仅在会话内，主动勾选才记在浏览器。口味面板可导出、导入或清除偏好；备份不含坐标，不上传。
